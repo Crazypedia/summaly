@@ -1,0 +1,1 @@
+Summaly est un proxy d'extraction de résumé et de métadonnées de pages web. Il analyse les pages web pour extraire des métadonnées telles que les titres, les icônes, les descriptions, les miniatures et les lecteurs.

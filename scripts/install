@@ -1,0 +1,66 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+source _common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# DOWNLOAD, CHECK AND UNPACK SOURCE
+#=================================================
+ynh_script_progression "Setting up source files..."
+
+# Download, check integrity, uncompress and patch the source from manifest.toml
+ynh_setup_source --dest_dir="$install_dir"
+
+# Make sure the app user owns the installation directory
+chown -R "$app:www-data" "$install_dir"
+
+#=================================================
+# INSTALL DEPENDENCIES AND BUILD
+#=================================================
+ynh_script_progression "Installing pnpm and compiling Summaly..."
+
+# Install pnpm globally if not already present
+if ! command -v pnpm &>/dev/null; then
+    npm install -g pnpm@11.6.0
+fi
+
+# Run installation and build as the app user
+cd "$install_dir"
+sudo -u "$app" pnpm install
+sudo -u "$app" pnpm run build
+
+#=================================================
+# SYSTEM CONFIGURATION
+#=================================================
+ynh_script_progression "Adding system configurations related to $app..."
+
+# Create dedicated log directory
+mkdir -p "/var/log/$app"
+chown -R "$app:www-data" "/var/log/$app"
+
+# Create a dedicated NGINX config using the conf/nginx.conf template
+ynh_config_add_nginx
+
+# Create a dedicated systemd config
+ynh_config_add_systemd
+
+# Register the service in YunoHost
+yunohost service add "$app" --description="Summaly proxy service" --log="/var/log/$app/$app.log"
+
+#=================================================
+# START SYSTEMD SERVICE
+#=================================================
+ynh_script_progression "Starting $app's systemd service..."
+
+# Start the systemd service
+ynh_systemctl --service="$app" --action="start"
+
+#=================================================
+# END OF SCRIPT
+#=================================================
+
+ynh_script_progression "Installation of $app completed"

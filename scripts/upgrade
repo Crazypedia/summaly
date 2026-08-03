@@ -1,0 +1,69 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+source _common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# STOP SYSTEMD SERVICE
+#=================================================
+ynh_script_progression "Stopping $app's systemd service..."
+
+ynh_systemctl --service="$app" --action="stop"
+
+#=================================================
+# DOWNLOAD, CHECK AND UNPACK SOURCE
+#=================================================
+ynh_script_progression "Upgrading source files..."
+
+# Download, check integrity, uncompress and patch the source from manifest.toml
+ynh_setup_source --dest_dir="$install_dir" --full_replace
+
+# Make sure the app user owns the installation directory
+chown -R "$app:www-data" "$install_dir"
+
+#=================================================
+# INSTALL DEPENDENCIES AND BUILD
+#=================================================
+ynh_script_progression "Installing pnpm and compiling Summaly..."
+
+# Install pnpm globally if not already present
+if ! command -v pnpm &>/dev/null; then
+    npm install -g pnpm@11.6.0
+fi
+
+# Run installation and build as the app user
+cd "$install_dir"
+sudo -u "$app" pnpm install
+sudo -u "$app" pnpm run build
+
+#=================================================
+# REAPPLY SYSTEM CONFIGURATION
+#=================================================
+ynh_script_progression "Upgrading system configurations related to $app..."
+
+# Create/ensure dedicated log directory
+mkdir -p "/var/log/$app"
+chown -R "$app:www-data" "/var/log/$app"
+
+# Reapply NGINX, Systemd configs, and recreate the service integration
+ynh_config_add_nginx
+ynh_config_add_systemd
+yunohost service add "$app" --description="Summaly proxy service" --log="/var/log/$app/$app.log"
+
+#=================================================
+# START SYSTEMD SERVICE
+#=================================================
+ynh_script_progression "Starting $app's systemd service..."
+
+# Start the systemd service
+ynh_systemctl --service="$app" --action="start"
+
+#=================================================
+# END OF SCRIPT
+#=================================================
+
+ynh_script_progression "Upgrade of $app completed"

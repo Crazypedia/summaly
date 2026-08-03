@@ -1,0 +1,54 @@
+#!/bin/bash
+
+#=================================================
+# IMPORT GENERIC HELPERS
+#=================================================
+
+source _common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+# RESTORE THE APP MAIN DIR
+#=================================================
+ynh_script_progression "Restoring the app main directory..."
+
+ynh_restore "$install_dir"
+chown -R "$app:www-data" "$install_dir"
+
+#=================================================
+# RESTORE SYSTEM CONFIGURATION
+#=================================================
+ynh_script_progression "Restoring system configurations related to $app..."
+
+# Restore Nginx & Systemd config files
+ynh_restore "/etc/nginx/conf.d/$domain.d/$app.conf"
+ynh_restore "/etc/systemd/system/$app.service"
+systemctl enable "$app.service" --quiet
+
+# Register service back in YunoHost
+yunohost service add "$app" --description="Summaly proxy service" --log="/var/log/$app/$app.log"
+
+# Restore application logs
+ynh_restore "/var/log/$app/"
+
+# Ensure pnpm is installed globally for the systemd service to run
+if ! command -v pnpm &>/dev/null; then
+    npm install -g pnpm@11.6.0
+fi
+
+#=================================================
+# RELOAD NGINX AND THE APP SERVICE
+#=================================================
+ynh_script_progression "Reloading NGINX web server and $app's service..."
+
+# Start the restored systemd service
+ynh_systemctl --service="$app" --action="start"
+
+# Reload Nginx web server
+ynh_systemctl --service=nginx --action=reload
+
+#=================================================
+# END OF SCRIPT
+#=================================================
+
+ynh_script_progression "Restoration completed for $app"
